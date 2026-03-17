@@ -1,18 +1,31 @@
 import os
 import numpy as np
-from glob import glob
 from PIL import Image, ImageOps
 from torch.utils.data import Dataset, DataLoader
 from torchvision import transforms
 import torch
 
 
+def _collect_images(root, max_images=0):
+    """Recursively collect .jpg and .png under root; optionally limit to first max_images."""
+    root = os.path.abspath(root)
+    exts = ('.jpg', '.jpeg', '.png')
+    out = []
+    for dirpath, _, filenames in os.walk(root):
+        for f in filenames:
+            if f.lower().endswith(exts):
+                out.append(os.path.join(dirpath, f))
+                if max_images and len(out) >= max_images:
+                    return out
+    return out
+
+
 class StegaData(Dataset):
-    def __init__(self, data_path, secret_size=100, size=(400, 400)):
-        self.data_path = data_path
+    def __init__(self, data_path, secret_size=100, size=(400, 400), max_images=0):
+        self.data_path = os.path.abspath(data_path)
         self.secret_size = secret_size
         self.size = size
-        self.files_list = glob(os.path.join(self.data_path, '*.jpg'))
+        self.files_list = _collect_images(self.data_path, max_images=max_images)
         self.to_tensor = transforms.ToTensor()
 
     def __getitem__(self, idx):

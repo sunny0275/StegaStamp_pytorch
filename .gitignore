@@ -3,6 +3,7 @@
 /images
 /saved_models
 /checkpoints
+/.venv/
 *.png
 *.jpg
 /PerceptualSimilarity/

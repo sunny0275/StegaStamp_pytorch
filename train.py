@@ -1,4 +1,5 @@
 import os
+import sys
 import yaml
 import random
 import model
@@ -15,8 +16,20 @@ from torch.utils.data import DataLoader
 from torch.utils.tensorboard import SummaryWriter
 import lpips
 
-with open('cfg\setting.yaml', 'r') as f:
+config_path = 'cfg/setting.yaml'
+if '--config' in sys.argv:
+    i = sys.argv.index('--config')
+    if i + 1 < len(sys.argv):
+        config_path = sys.argv[i + 1]
+with open(config_path, 'r', encoding='utf-8') as f:
     args = EasyDict(yaml.load(f, Loader=yaml.SafeLoader))
+
+# Use GPU only when available
+args.cuda = bool(getattr(args, 'cuda', True)) and torch.cuda.is_available()
+if torch.cuda.is_available():
+    print('Using GPU:', torch.cuda.get_device_name(0))
+else:
+    print('No GPU detected. Training on CPU. (Install PyTorch with CUDA for GPU: https://pytorch.org/get-started/locally/)')
 
 if not os.path.exists(args.checkpoints_path):
     os.makedirs(args.checkpoints_path)
@@ -29,7 +42,10 @@ def main():
     log_path = os.path.join(args.logs_path, str(args.exp_name))
     writer = SummaryWriter(log_path)
 
-    dataset = StegaData(args.train_path, args.secret_size, size=(400, 400))
+    max_images = getattr(args, 'max_images', 0)
+    if max_images:
+        print('Using first {} images.'.format(max_images))
+    dataset = StegaData(args.train_path, args.secret_size, size=(400, 400), max_images=max_images)
     dataloader = DataLoader(dataset, batch_size=args.batch_size, shuffle=True, pin_memory=True)
 
     encoder = model.StegaStampEncoder()
@@ -100,11 +116,21 @@ def main():
                     optimize_dis.zero_grad()
                     optimize_dis.step()
 
-            # if global_step % 10 == 0:
-            print('Loss = {:.4f}'.format(loss))
+            if global_step % 500 == 0:
+                print('Step {}/{} Loss = {:.4f}'.format(global_step, args.num_steps, loss.item()))
+            # 每 20000 步保存一次检查点，便于中断后恢复或提前测试
+            if global_step > 0 and global_step % 20000 == 0:
+                ckpt_dir = os.path.join(args.saved_models, 'checkpoints')
+                os.makedirs(ckpt_dir, exist_ok=True)
+                torch.save(encoder, os.path.join(ckpt_dir, 'encoder_step{}.pth'.format(global_step)))
+                torch.save(decoder, os.path.join(ckpt_dir, 'decoder_step{}.pth'.format(global_step)))
+                print('Checkpoint saved at step', global_step)
+        if global_step >= args.num_steps:
+            break
     writer.close()
     torch.save(encoder, os.path.join(args.saved_models, "encoder.pth"))
     torch.save(decoder, os.path.join(args.saved_models, "decoder.pth"))
+    print('Training done. Models saved to', args.saved_models)
 
 
 if __name__ == '__main__':

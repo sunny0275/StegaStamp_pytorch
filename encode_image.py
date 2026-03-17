@@ -1,6 +1,5 @@
 import os
 import glob
-import bchlib
 import numpy as np
 from PIL import Image, ImageOps
 
@@ -9,6 +8,27 @@ from torchvision import transforms
 
 BCH_POLYNOMIAL = 137
 BCH_BITS = 5
+
+
+def secret_to_bits(secret_str, use_bch=True):
+    """Encode 7-char secret to 100 bits. Fallback to no-ECC if bchlib fails."""
+    if len(secret_str) > 7:
+        raise ValueError('Can only encode 56bits (7 characters) with ECC')
+    data = bytearray(secret_str + ' ' * (7 - len(secret_str)), 'utf-8')
+    if use_bch:
+        try:
+            import bchlib
+            bch = bchlib.BCH(BCH_POLYNOMIAL, BCH_BITS)
+            ecc = bch.encode(data)
+            packet = data + ecc
+        except Exception:
+            use_bch = False
+    if not use_bch:
+        packet = data  # 7 bytes only, no ECC
+    packet_binary = ''.join(format(x, '08b') for x in packet)
+    secret = [int(x) for x in packet_binary]
+    secret.extend([0] * (100 - len(secret)))  # pad to 100 bits
+    return secret[:100]
 
 
 def main():
@@ -31,25 +51,14 @@ def main():
         print('Missing input image')
         return
 
-    encoder = torch.load(args.model)
+    encoder = torch.load(args.model, weights_only=False)
     encoder.eval()
+    args.cuda = args.cuda and torch.cuda.is_available()
     if args.cuda:
         encoder = encoder.cuda()
 
-    bch = bchlib.BCH(BCH_POLYNOMIAL, BCH_BITS)
-
-    if len(args.secret) > 7:
-        print('Error: Can only encode 56bits (7 characters) with ECC')
-        return
-
-    data = bytearray(args.secret + ' ' * (7 - len(args.secret)), 'utf-8')
-    ecc = bch.encode(data)
-    packet = data + ecc
-
-    packet_binary = ''.join(format(x, '08b') for x in packet)
-    secret = [int(x) for x in packet_binary]
-    secret.extend([0, 0, 0, 0])
-    secret = torch.tensor(secret, dtype=torch.float).unsqueeze(0)
+    secret_bits = secret_to_bits(args.secret)
+    secret = torch.tensor(secret_bits, dtype=torch.float).unsqueeze(0)
     if args.cuda:
         secret = secret.cuda()
 
@@ -75,10 +84,11 @@ def main():
                 if args.cuda:
                     residual = residual.cpu()
                     encoded = encoded.cpu()
-                encoded = np.array(encoded.squeeze(0) * 255, dtype=np.uint8).transpose((1, 2, 0))
+                enc = (encoded.squeeze(0) * 255).numpy()
+                encoded = np.clip(enc, 0, 255).astype(np.uint8).transpose((1, 2, 0))
 
-                residual = residual[0] + .5
-                residual = np.array(residual.squeeze(0) * 255, dtype=np.uint8).transpose((1, 2, 0))
+                res = (residual[0] + 0.5).squeeze(0).numpy() * 255
+                residual = np.clip(res, 0, 255).astype(np.uint8).transpose((1, 2, 0))
 
                 save_name = os.path.basename(filename).split('.')[0]
 

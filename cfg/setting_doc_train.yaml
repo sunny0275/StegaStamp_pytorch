@@ -1,0 +1,51 @@
+# Training on document images (1000 samples) - fewer steps for quick run, GPU enabled
+train_path: '../docs/llm-test-samples/images'
+# 1000 samples total in images/; fix dataset size for stable training
+max_images: 1000
+# Fewer than the original 140k, but enough to converge on docs
+num_steps: 30000
+
+logs_path: "./logs/"
+checkpoints_path: './checkpoints/'
+saved_models: './saved_models'
+
+cuda: True
+
+exp_name: doc_stega_exp
+secret_size: 100
+batch_size: 4
+lr: 0.0001
+l2_loss_scale: 2
+l2_loss_ramp: 3000
+l2_edge_gain: 10
+l2_edge_ramp: 2500
+l2_edge_delay: 20000
+lpips_loss_scale: 1.5
+lpips_loss_ramp: 3000
+secret_loss_scale: 1.5
+secret_loss_ramp: 1
+G_loss_scale: 0.5
+G_loss_ramp: 3000
+borders: 'white'
+y_scale: 1
+u_scale: 100
+v_scale: 100
+no_gan: True
+rnd_trans: 0.1
+rnd_bri: 0.3
+rnd_noise: 0.02
+rnd_sat: 1.0
+rnd_hue: 0.1
+contrast_low: 0.5
+contrast_high: 1.5
+jpeg_quality: 50
+no_jpeg: True
+rnd_trans_ramp: 2000
+rnd_bri_ramp: 500
+rnd_sat_ramp: 500
+rnd_hue_ramp: 500
+rnd_noise_ramp: 500
+contrast_ramp: 500
+jpeg_quality_ramp: 500
+no_im_loss_steps: 500
+pretrained: None
